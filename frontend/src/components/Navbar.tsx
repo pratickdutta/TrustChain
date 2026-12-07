@@ -1,10 +1,12 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import useWalletStore from '@/store/walletStore';
 import { authAPI, scoreAPI } from '@/lib/api';
-import { Activity, Shield, Coins, Trophy, Sun, Moon, Link as LinkIcon, LogOut, ChevronRight, Droplets, Wallet } from 'lucide-react';
+import { tierColor } from '@/lib/tiers';
+import Logo from '@/components/Logo';
+import { LogOut, Menu, X } from 'lucide-react';
 import { StellarWalletsKit, Networks } from '@creit.tech/stellar-wallets-kit';
 import { FreighterModule, FREIGHTER_ID } from '@creit.tech/stellar-wallets-kit/modules/freighter';
 import { AlbedoModule } from '@creit.tech/stellar-wallets-kit/modules/albedo';
@@ -17,18 +19,13 @@ const isMobile = () =>
   /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent);
 
 const NAV_LINKS = [
-  { href: '/dashboard',   label: 'Dashboard',   icon: Activity },
-  { href: '/circles',     label: 'Circles',     icon: Shield },
-  { href: '/loans',       label: 'Loans',       icon: Coins },
-  { href: '/lender',      label: 'Lend',        icon: Wallet },
-  { href: '/leaderboard', label: 'Leaderboard', icon: Trophy },
-  { href: '/metrics',     label: 'Metrics',     icon: Droplets },
+  { href: '/dashboard',   label: 'Score' },
+  { href: '/circles',     label: 'Circles' },
+  { href: '/loans',       label: 'Borrow' },
+  { href: '/lender',      label: 'Lend' },
+  { href: '/leaderboard', label: 'Leaderboard' },
+  { href: '/metrics',     label: 'Network' },
 ];
-
-const TIER_COLORS: Record<string, string> = {
-  platinum:    'var(--c-primary)', gold: 'var(--c-accent)', silver: 'var(--c-secondary)',
-  bronze:      'var(--c-accent)', building: '#F97316', establishing: '#EF4444',
-};
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -36,87 +33,85 @@ export default function Navbar() {
   const { pubKey, score, isConnected, setWallet, setScore, setConnecting, isConnecting, disconnect } = useWalletStore();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [connectModal, setConnectModal] = useState(false);
   const [error, setError] = useState('');
-  const [theme, setTheme] = useState('dark');
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 20);
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    
-    // Check theme initially
-    if (typeof window !== 'undefined') {
-      const isLight = document.documentElement.classList.contains('light');
-      setTheme(isLight ? 'light' : 'dark');
-      
-      const savedToken = localStorage.getItem('tc_token');
-      const savedPubKey = localStorage.getItem('tc_pubkey');
-      if (savedToken && savedPubKey && !useWalletStore.getState().isConnected) {
-        setWallet(savedPubKey, savedToken, null as any);
-        scoreAPI.me().then(s => setScore(s)).catch(() => disconnect());
-      }
-      
-      // Initialize Wallet Kit globally on mount
-      try {
-        const mobile = isMobile();
-        const modules: any[] = [
-          new FreighterModule(),
-          new AlbedoModule(),
-          new LobstrModule(),
-          new xBullModule(),
-        ];
 
-        // Add WalletConnect for proper mobile wallet deep-linking
-        const wcProjectId = process.env.NEXT_PUBLIC_WC_PROJECT_ID;
-        if (wcProjectId) {
-          modules.push(new WalletConnectModule({
-            projectId: wcProjectId,
-            metadata: {
-              name: 'TrustChain',
-              description: 'Decentralized Credit Network on Stellar',
-              url: window.location.origin,
-              icons: ['https://trustchain.app/favicon.ico'],
-            },
-            allowedChains: [WalletConnectTargetChain.TESTNET],
-          }));
-        }
-
-        StellarWalletsKit.init({
-          network: Networks.TESTNET,
-          selectedWalletId: mobile ? undefined : FREIGHTER_ID,
-          modules,
-        });
-        StellarWalletsKit.setTheme({
-          "background": "rgba(18, 10, 34, 0.75)",
-          "background-secondary": "rgba(255, 255, 255, 0.05)",
-          "foreground-strong": "#ffffff",
-          "foreground": "rgba(255, 255, 255, 0.9)",
-          "foreground-secondary": "rgba(255, 255, 255, 0.6)",
-          "primary": "#8B5CF6",
-          "primary-foreground": "#ffffff",
-          "transparent": "transparent",
-          "lighter": "rgba(255, 255, 255, 0.1)",
-          "light": "rgba(255, 255, 255, 0.05)",
-          "light-gray": "rgba(255, 255, 255, 0.1)",
-          "gray": "rgba(255, 255, 255, 0.2)",
-          "danger": "#ef4444",
-          "border": "rgba(255, 255, 255, 0.15)",
-          "shadow": "0 8px 32px rgba(0, 0, 0, 0.6)",
-          "border-radius": "16px",
-          "font-family": "var(--font-sans), sans-serif",
-        });
-      } catch (e) {
-        // already initialized
-      }
+    const savedToken = localStorage.getItem('tc_token');
+    const savedPubKey = localStorage.getItem('tc_pubkey');
+    if (savedToken && savedPubKey && !useWalletStore.getState().isConnected) {
+      setWallet(savedPubKey, savedToken, null as any);
+      scoreAPI.me().then(s => setScore(s)).catch(() => disconnect());
     }
-    
+
+    // Initialize Wallet Kit globally on mount
+    try {
+      const mobile = isMobile();
+      const modules: any[] = [
+        new FreighterModule(),
+        new AlbedoModule(),
+        new LobstrModule(),
+        new xBullModule(),
+      ];
+
+      // WalletConnect for mobile wallet deep-linking
+      const wcProjectId = process.env.NEXT_PUBLIC_WC_PROJECT_ID;
+      if (wcProjectId) {
+        modules.push(new WalletConnectModule({
+          projectId: wcProjectId,
+          metadata: {
+            name: 'TrustChain',
+            description: 'Decentralized Credit Network on Stellar',
+            url: window.location.origin,
+            icons: ['https://trustchain.app/favicon.ico'],
+          },
+          allowedChains: [WalletConnectTargetChain.TESTNET],
+        }));
+      }
+
+      StellarWalletsKit.init({
+        network: Networks.TESTNET,
+        selectedWalletId: mobile ? undefined : FREIGHTER_ID,
+        modules,
+      });
+      StellarWalletsKit.setTheme({
+        "background": "#0F1217",
+        "background-secondary": "#161A21",
+        "foreground-strong": "#ECEEF1",
+        "foreground": "#ECEEF1",
+        "foreground-secondary": "#8A929E",
+        "primary": "#F3E600",
+        "primary-foreground": "#07080B",
+        "transparent": "transparent",
+        "lighter": "#232832",
+        "light": "#161A21",
+        "light-gray": "#232832",
+        "gray": "#3A4250",
+        "danger": "#FF3B4E",
+        "border": "#232832",
+        "shadow": "0 24px 60px rgba(0, 0, 0, 0.7)",
+        "border-radius": "2px",
+        "font-family": "'IBM Plex Sans', sans-serif",
+      });
+    } catch (e) {
+      // already initialized
+    }
+
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const toggleTheme = () => {
-    const isLight = document.documentElement.classList.toggle('light');
-    setTheme(isLight ? 'light' : 'dark');
-  };
+  // close the mobile menu on route change / Escape
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+  }, [menuOpen]);
 
   const handleConnect = async (pubKeyStr: string) => {
     setConnecting(true);
@@ -125,10 +120,9 @@ export default function Navbar() {
       const { nonce } = await authAPI.challenge(pubKeyStr);
       const { token, user } = await authAPI.verify(pubKeyStr, nonce);
       setWallet(pubKeyStr, token, user);
-      
+
       const userScore = await scoreAPI.me();
       setScore(userScore);
-      setConnectModal(false);
       router.push('/dashboard');
     } catch (err: any) {
       setError(err.message || 'Connection failed');
@@ -137,16 +131,16 @@ export default function Navbar() {
     }
   };
 
-  const connectWalletsKit = async () => {
+  const connectWalletsKit = useCallback(async () => {
     try {
       setConnecting(true);
       setError('');
-      
+
       const { address: pubKey } = await StellarWalletsKit.authModal();
       if (!pubKey) {
         throw new Error('Wallet connection cancelled.');
       }
-      
+
       await handleConnect(pubKey);
     } catch (err: any) {
       console.error('Wallet connect error:', err);
@@ -156,210 +150,160 @@ export default function Navbar() {
     } finally {
       setConnecting(false);
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const tierColor = score ? (TIER_COLORS[score.tier] || 'var(--c-primary)') : 'var(--c-primary)';
+  // Pages ask for a wallet connection with: window.dispatchEvent(new Event('tc:connect'))
+  useEffect(() => {
+    const onConnect = () => { if (!useWalletStore.getState().isConnected) connectWalletsKit(); };
+    window.addEventListener('tc:connect', onConnect);
+    return () => window.removeEventListener('tc:connect', onConnect);
+  }, [connectWalletsKit]);
+
   const shortKey = pubKey ? `${pubKey.slice(0, 4)}…${pubKey.slice(-4)}` : '';
-  const isHome = pathname === '/';
+  const tColor = tierColor(score?.tier);
 
   return (
     <>
-      <nav style={{
-        position: 'fixed', top: 0, left: 0, right: 0, zIndex: 1000,
-        transition: 'all 0.35s cubic-bezier(0.4,0,0.2,1)',
-        backdropFilter: 'blur(32px)',
-        WebkitBackdropFilter: 'blur(32px)',
-        background: (scrolled || !isHome)
-          ? (theme === 'light' ? 'rgba(190, 165, 235, 0.98)' : 'rgba(0, 0, 0, 0.65)')
-          : (theme === 'light' ? 'rgba(190, 165, 235, 0.5)' : 'rgba(0, 0, 0, 0.15)'),
-        borderBottom: `1px solid ${(scrolled || !isHome) ? (theme === 'light' ? 'rgba(59,34,110,0.15)' : 'rgba(255,255,255,0.08)') : 'transparent'}`,
-        boxShadow: (scrolled || !isHome) ? (theme === 'light' ? '0 4px 40px rgba(59, 34, 110, 0.12)' : '0 4px 30px rgba(0, 0, 0, 0.4)') : 'none',
-        color: theme === 'light' ? '#2A1550' : 'var(--c-text)',
-      }}>
-        <div className="container" style={{ display: 'flex', alignItems: 'center', gap: 0, height: 68 }}>
-
-          {/* Logo */}
-          <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, marginRight: 'auto', textDecoration: 'none' }}>
-            <img src="/logo-light.png" alt="TrustChain Logo" className="logo-light-only" style={{ width: 44, height: 44, objectFit: 'contain', borderRadius: 10 }} />
-            <img src="/logo.png" alt="TrustChain Logo" className="logo-dark-only" style={{ width: 44, height: 44, objectFit: 'contain', borderRadius: 10 }} />
-            <div>
-              <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: '1.05rem', color: theme === 'light' ? '#3B226E' : '#fff', letterSpacing: '-0.01em' }}>
-                TrustChain
-              </div>
-              <div className="mobile-logo-text" style={{ fontSize: '0.6rem', color: theme === 'light' ? 'rgba(59,34,110,0.6)' : 'rgba(255,255,255,0.6)', fontWeight: 600, letterSpacing: '0.08em', marginTop: -2 }}>
-                MULTI-CHAIN NETWORK
-              </div>
-            </div>
+      <nav className={`tc-nav${scrolled || pathname !== '/' ? ' is-solid' : ''}`} aria-label="Main">
+        <div className="container tc-nav-row">
+          <Link href="/" className="tc-brand" aria-label="TrustChain home">
+            <Logo />
+            <span className="tc-net">Testnet</span>
           </Link>
 
-          {/* Desktop nav links */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginRight: 24 }}
-            className="desktop-nav">
+          <div className="tc-links">
             {NAV_LINKS.map(link => {
               const active = pathname === link.href;
-              const Icon = link.icon;
               return (
-                <Link key={link.href} href={link.href} style={{
-                  padding: '7px 14px',
-                  borderRadius: 'var(--radius-full)',
-                  fontSize: '0.85rem',
-                  fontWeight: active ? 700 : 500,
-                  color: active ? (theme === 'light' ? '#fff' : '#0A0A0A') : (theme === 'light' ? 'rgba(0,0,0,0.6)' : 'rgba(255, 255, 255, 0.8)'),
-                  background: active ? (theme === 'light' ? 'var(--c-bg)' : '#FFFFFF') : 'transparent',
-                  border: `1px solid transparent`,
-                  transition: 'var(--transition)',
-                  textDecoration: 'none',
-                  display: 'flex', alignItems: 'center', gap: 6,
-                }}
-                onMouseEnter={(e) => { if (!active) { (e.currentTarget as HTMLElement).style.color = theme === 'light' ? '#000' : '#FFFFFF'; (e.currentTarget as HTMLElement).style.background = theme === 'light' ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 255, 0.1)'; }}}
-                onMouseLeave={(e) => { if (!active) { (e.currentTarget as HTMLElement).style.color = theme === 'light' ? 'rgba(0,0,0,0.6)' : 'rgba(255, 255, 255, 0.8)'; (e.currentTarget as HTMLElement).style.background = 'transparent'; }}}
-                >
-                  <Icon size={14} style={{ opacity: active ? 1 : 0.7 }} />
+                <Link key={link.href} href={link.href} className={`tc-link${active ? ' is-active' : ''}`} aria-current={active ? 'page' : undefined}>
                   {link.label}
                 </Link>
               );
             })}
           </div>
 
-          {/* Right side controls */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button onClick={toggleTheme} style={{
-              background: 'transparent', border: 'none', color: theme === 'light' ? '#3B226E' : 'var(--c-text-2)',
-              cursor: 'pointer', padding: 4, display: 'flex', alignItems: 'center'
-            }}>
-              {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
-            </button>
-
+          <div className="tc-right">
             {isConnected ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                {/* Score pill - Hide on mobile to save space */}
+              <>
                 {score && (
-                  <div className="hide-on-mobile" style={{
-                    display: 'flex', alignItems: 'center', gap: 8,
-                    padding: '6px 14px',
-                    background: `rgba(${tierColor === 'var(--c-primary)' ? '167,139,250' : tierColor === 'var(--c-accent)' ? '245,158,11' : '108,99,255'},0.12)`,
-                    border: `1px solid ${tierColor}40`,
-                    borderRadius: 'var(--radius-full)',
-                    cursor: 'pointer',
-                    transition: 'var(--transition)',
-                  }}
-                  onClick={() => router.push('/dashboard')}
-                  onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = `${tierColor}20`; }}
-                  onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = `${tierColor}12`; }}
-                  >
-                    <div style={{ width: 7, height: 7, borderRadius: '50%', background: tierColor, boxShadow: `0 0 8px ${tierColor}` }} />
-                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: tierColor, fontFamily: 'var(--font-heading)' }}>
-                      {score.totalScore}
-                    </span>
-                    <span style={{ fontSize: '0.7rem', color: theme === 'light' ? 'rgba(59,34,110,0.7)' : 'var(--c-text-3)', textTransform: 'capitalize' }}>
-                      {score.tier}
-                    </span>
-                  </div>
+                  <Link href="/dashboard" className="tc-score" aria-label={`Score ${score.totalScore}, ${score.tier}`}>
+                    <span className="tc-score-dot" style={{ background: tColor }} />
+                    <span className="num" style={{ color: tColor }}>{score.totalScore}</span>
+                    <span className="tc-score-tier">{score.tier}</span>
+                  </Link>
                 )}
-
-                {/* Wallet block */}
-                <div style={{ position: 'relative' }} className="wallet-dropdown-trigger">
-                  <button className="mobile-shrink" style={{
-                    display: 'flex', alignItems: 'center', gap: 8,
-                    padding: '7px 16px 7px 10px',
-                    background: theme === 'light' ? 'rgba(59, 34, 110, 0.04)' : 'var(--c-surface)',
-                    border: `1px solid ${theme === 'light' ? 'rgba(59, 34, 110, 0.1)' : 'var(--c-border)'}`,
-                    borderRadius: 'var(--radius-full)',
-                    color: theme === 'light' ? '#3B226E' : 'var(--c-text)',
-                    fontSize: '0.82rem', fontWeight: 600,
-                    transition: 'var(--transition)',
-                    cursor: 'pointer',
-                    fontFamily: 'var(--font-mono)',
-                  }}
-                  onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderColor = 'var(--c-primary)'; }}
-                  onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderColor = 'var(--c-border)'; }}
-                  onClick={disconnect}
-                  title="Disconnect"
-                  >
-                    <div className="hide-on-xs" style={{
-                      width: 22, height: 22, borderRadius: '50%',
-                      background: `linear-gradient(135deg, ${tierColor}, var(--c-secondary))`,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: '0.6rem', fontWeight: 700, color: '#fff', flexShrink: 0,
-                    }}>
-                      {shortKey.charAt(0).toUpperCase()}
-                    </div>
-                    {shortKey} 
-                    <LogOut size={12} color={theme === 'light' ? 'rgba(59,34,110,0.6)' : "var(--c-text-3)"} />
-                  </button>
-                </div>
-              </div>
+                <button className="tc-wallet" onClick={disconnect} title="Disconnect wallet" aria-label={`Disconnect wallet ${shortKey}`}>
+                  <span className="num">{shortKey}</span>
+                  <LogOut size={13} aria-hidden="true" />
+                </button>
+              </>
             ) : (
-              <button
-                onClick={connectWalletsKit}
-                disabled={isConnecting}
-                className="btn btn-primary"
-                style={{ fontSize: '0.875rem', padding: '9px 20px', gap: 6 }}
-              >
-                {isConnecting ? (
-                  <><span className="animate-spin" style={{ display: 'inline-block', width: 14, height: 14, border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', borderRadius: '50%' }} /> Connecting...</>
-                ) : (
-                  <><LinkIcon size={14} /> Connect Wallet</>
-                )}
+              <button onClick={connectWalletsKit} disabled={isConnecting} className="btn btn-primary tc-connect">
+                {isConnecting ? 'Connecting…' : 'Connect wallet'}
               </button>
             )}
-          </div>
 
-          {/* Hamburger for mobile */}
-          <button
-            onClick={() => setMenuOpen(!menuOpen)}
-            className="mobile-menu-btn"
-            style={{
-              background: 'none', border: 'none', color: theme === 'light' ? '#3B226E' : 'var(--c-text-2)',
-              padding: 8, marginLeft: 8, display: 'none', cursor: 'pointer',
-            }}
-          >
-            {menuOpen ? '✕' : '☰'}
-          </button>
+            <button
+              onClick={() => setMenuOpen(!menuOpen)}
+              className="tc-burger"
+              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={menuOpen}
+              aria-controls="tc-mobile-menu"
+            >
+              {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
         </div>
 
-        {/* Mobile menu */}
-        {menuOpen && (
-          <div style={{
-            background: 'var(--c-surface)',
-            borderTop: '1px solid var(--c-border)',
-            padding: '16px 24px 24px',
-            display: 'flex', flexDirection: 'column', gap: 6,
-            animation: 'slideDown 0.2s ease',
-          }}>
-            {NAV_LINKS.map(link => {
-              const Icon = link.icon;
-              return (
-                <Link key={link.href} href={link.href}
-                  onClick={() => setMenuOpen(false)}
-                  style={{
-                    padding: '12px 16px',
-                    borderRadius: 'var(--radius-md)',
-                    color: pathname === link.href ? 'var(--c-text)' : 'var(--c-text-2)',
-                    background: pathname === link.href ? 'var(--c-surface-2)' : 'transparent',
-                    fontSize: '0.95rem', fontWeight: 500,
-                    display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none',
-                  }}>
-                  <Icon size={16} /> {link.label}
-                </Link>
-              );
-            })}
+        {error && (
+          <div className="container">
+            <div className="alert alert-error" role="alert" style={{ marginBottom: 10 }}>
+              {error}
+              <button onClick={() => setError('')} aria-label="Dismiss error" style={{ marginLeft: 'auto', background: 'none', border: 0, color: 'inherit' }}><X size={14} /></button>
+            </div>
           </div>
         )}
       </nav>
 
-      {/* Connect Modal REMOVED, now using StellarWalletsKit */}
+      {menuOpen && (
+        <div id="tc-mobile-menu" className="tc-menu">
+          {NAV_LINKS.map((link, i) => (
+            <Link key={link.href} href={link.href} onClick={() => setMenuOpen(false)}
+              className={`tc-menu-link${pathname === link.href ? ' is-active' : ''}`}>
+              <span className="num">{String(i + 1).padStart(2, '0')}</span> {link.label}
+            </Link>
+          ))}
+          {!isConnected && (
+            <button onClick={() => { setMenuOpen(false); connectWalletsKit(); }} className="btn btn-primary" style={{ marginTop: 24, width: '100%' }}>
+              Connect wallet
+            </button>
+          )}
+        </div>
+      )}
 
       <style>{`
-        @media (max-width: 768px) {
-          .desktop-nav { display: none !important; }
-          .mobile-menu-btn { display: flex !important; }
-          .hide-on-mobile { display: none !important; }
-          .mobile-shrink { padding: 4px 8px !important; font-size: 0.75rem !important; }
-          .mobile-logo-text { display: none !important; }
+        .tc-nav {
+          position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+          border-bottom: 1px solid transparent;
+          transition: background-color .2s var(--ease-out), border-color .2s var(--ease-out);
         }
-        @media (max-width: 480px) {
-          .hide-on-xs { display: none !important; }
+        .tc-nav.is-solid { background: rgba(7,8,11,0.92); border-bottom-color: var(--c-border); backdrop-filter: blur(8px); }
+        .tc-nav-row { display: flex; align-items: center; gap: 24px; height: var(--nav-h); }
+        .tc-brand { display: inline-flex; align-items: center; gap: 12px; margin-right: auto; min-height: 44px; }
+        .tc-net {
+          font-family: var(--font-mono); font-size: .62rem; letter-spacing: .14em; text-transform: uppercase;
+          color: var(--c-secondary); border: 1px solid rgba(0,225,255,.35); padding: 2px 6px;
+        }
+        .tc-links { display: flex; align-items: center; gap: 2px; }
+        .tc-link {
+          position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px;
+          font-family: var(--font-mono); font-size: .78rem; letter-spacing: .08em; text-transform: uppercase;
+          color: var(--c-text-3); transition: color .15s var(--ease-out);
+        }
+        .tc-link::after {
+          content: ''; position: absolute; left: 12px; right: 12px; bottom: 10px; height: 1px;
+          background: var(--c-primary); transform: scaleX(0); transform-origin: left; transition: transform .2s var(--ease-out);
+        }
+        .tc-link:hover { color: var(--c-text); }
+        .tc-link:hover::after { transform: scaleX(1); }
+        .tc-link.is-active { color: var(--c-primary); }
+        .tc-link.is-active::after { transform: scaleX(1); }
+        .tc-right { display: flex; align-items: center; gap: 8px; }
+        .tc-score, .tc-wallet {
+          display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px;
+          border: 1px solid var(--c-border); background: var(--c-surface); color: var(--c-text-2);
+          font-size: .8rem; transition: border-color .15s var(--ease-out), color .15s var(--ease-out);
+        }
+        .tc-score:hover, .tc-wallet:hover { border-color: var(--c-border-hover); color: var(--c-text); }
+        .tc-score-dot { width: 6px; height: 6px; }
+        .tc-score-tier { font-family: var(--font-mono); font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--c-text-3); }
+        .tc-connect { min-height: 40px; padding: 8px 18px; font-size: .8rem; }
+        .tc-burger {
+          display: none; align-items: center; justify-content: center; width: 44px; height: 44px;
+          background: none; border: 1px solid var(--c-border); color: var(--c-text);
+        }
+        .tc-menu {
+          position: fixed; inset: var(--nav-h) 0 0 0; z-index: 999; background: var(--c-bg);
+          padding: 24px 20px; display: flex; flex-direction: column; animation: slideDown .18s var(--ease-out);
+        }
+        .tc-menu-link {
+          display: flex; align-items: baseline; gap: 16px; min-height: 56px; padding: 12px 0;
+          border-bottom: 1px solid var(--c-border);
+          font-family: var(--font-heading); font-size: 1.5rem; font-weight: 600; text-transform: uppercase; color: var(--c-text);
+        }
+        .tc-menu-link .num { font-size: .75rem; color: var(--c-text-3); }
+        .tc-menu-link.is-active { color: var(--c-primary); }
+        @media (max-width: 1024px) {
+          .tc-links { display: none; }
+          .tc-burger { display: inline-flex; }
+        }
+        @media (max-width: 640px) {
+          .tc-score, .tc-net { display: none; }
+          .tc-connect { padding: 8px 12px; }
+        }
+        @media (max-width: 380px) {
+          .tc-wallet { padding: 0 8px; }
         }
       `}</style>
     </>

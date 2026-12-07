@@ -1,19 +1,22 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import Footer from '@/components/Footer';
 
 export const metadata: Metadata = {
-  title: 'TrustChain — Decentralized Social Credit on Stellar',
-  description: 'TrustChain converts social trust into verifiable credit scores on the Stellar blockchain, enabling fair micro-loans for the unbanked.',
+  title: 'TrustChain — Peer-vouched credit scores on Stellar',
+  description: 'Get vouched for by people who know you, earn a 0–1000 credit score on Stellar, and borrow from community lending pools.',
   keywords: ['Stellar', 'blockchain', 'DeFi', 'micro-credit', 'TrustChain', 'social credit'],
   openGraph: {
-    title: 'TrustChain — Decentralized Social Credit on Stellar',
-    description: 'Social trust → verifiable credit. Micro-loans for the next billion.',
+    title: 'TrustChain — Peer-vouched credit scores on Stellar',
+    description: 'Your trust circle becomes a 0–1000 credit score. Borrow from community pools on Stellar.',
     type: 'website',
   },
 };
 
-import Footer from '@/components/Footer';
-import FloatingLogos from '@/components/FloatingLogos';
+export const viewport: Viewport = {
+  themeColor: '#07080B',
+  colorScheme: 'dark',
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -23,9 +26,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       </head>
       <body>
-        <FloatingLogos />
+        <a href="#main" className="skip-link">Skip to content</a>
         <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-          <main style={{ flex: 1 }}>{children}</main>
+          <div style={{ flex: 1 }}>{children}</div>
           <Footer />
         </div>
       </body>

@@ -1,31 +1,50 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import useWalletStore from '@/store/walletStore';
 import { loansAPI, lenderAPI, poolsAPI, scoreAPI, stellarAPI } from '@/lib/api';
-import { 
-  Building2, GraduationCap, Stethoscope, Tractor, Wrench, Package, 
-  Lock, Link2, PlusCircle, Activity, Coins, ShieldCheck, ChevronRight,
-  Zap, Users, Wallet2, CheckCircle2, Clock, Gem, AlertTriangle,
-  Flame, TrendingDown, Sparkles
-} from 'lucide-react';
+import { tierColor } from '@/lib/tiers';
+import { X } from 'lucide-react';
 
 const LOAN_TIERS = [
-  { tier: 'Bronze', minScore: 450, maxAmount: 50, duration: '14 days', fee: '2%', color: 'var(--c-accent)' },
-  { tier: 'Silver', minScore: 600, maxAmount: 200, duration: '30 days', fee: '1.5%', color: 'var(--c-secondary)' },
-  { tier: 'Gold', minScore: 750, maxAmount: 1000, duration: '90 days', fee: '1%', color: 'var(--c-accent)' },
-  { tier: 'Platinum', minScore: 900, maxAmount: 5000, duration: '180 days', fee: '0.5%', color: 'var(--c-primary)' },
+  { tier: 'Bronze', id: 'bronze', minScore: 450, maxAmount: 50, duration: '14 days', fee: '2%' },
+  { tier: 'Silver', id: 'silver', minScore: 600, maxAmount: 200, duration: '30 days', fee: '1.5%' },
+  { tier: 'Gold', id: 'gold', minScore: 750, maxAmount: 1000, duration: '90 days', fee: '1%' },
+  { tier: 'Platinum', id: 'platinum', minScore: 900, maxAmount: 5000, duration: '180 days', fee: '0.5%' },
 ];
 
 const PURPOSES = [
-  { value: 'working_capital', label: 'Working Capital', icon: Building2 },
-  { value: 'education', label: 'Education', icon: GraduationCap },
-  { value: 'medical', label: 'Medical', icon: Stethoscope },
-  { value: 'agriculture', label: 'Agriculture', icon: Tractor },
-  { value: 'equipment', label: 'Equipment', icon: Wrench },
-  { value: 'other', label: 'Other', icon: Package },
+  { value: 'working_capital', label: 'Working capital' },
+  { value: 'education', label: 'Education' },
+  { value: 'medical', label: 'Medical' },
+  { value: 'agriculture', label: 'Agriculture' },
+  { value: 'equipment', label: 'Equipment' },
+  { value: 'other', label: 'Other' },
 ];
+
+const PENALTIES = [
+  { title: 'TRUST balance burned', desc: 'If you default, your entire TRUST token balance is burned.' },
+  { title: 'Your vouchers are penalised', desc: 'Every peer who vouched for you loses 100 TRUST and takes a 40 point BehaviorScore penalty.' },
+  { title: 'Your score drops', desc: 'Your BehaviorScore falls by 150 points, which will likely lower your tier and lock you out of future loans.' },
+];
+
+const fieldLabel: React.CSSProperties = { display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 };
+const specLine: React.CSSProperties = { fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--c-text-3)', marginTop: 4 };
+const sectionHead: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 };
+const sectionTitle: React.CSSProperties = { fontSize: '1.1rem' };
+
+function statusBadge(status: string): string {
+  if (status === 'REPAID') return 'badge-success';
+  if (status === 'DEFAULTED' || status === 'REJECTED') return 'badge-danger';
+  if (status === 'PENDING') return 'badge-warning';
+  if (['APPROVED', 'DISBURSED', 'REPAYING'].includes(status)) return 'badge-live';
+  return 'badge-muted';
+}
+
+function connectWallet() {
+  window.dispatchEvent(new Event('tc:connect'));
+}
 
 export default function LoansPage() {
   const { score, isConnected } = useWalletStore();
@@ -90,7 +109,7 @@ export default function LoansPage() {
     }
     setSubmitting(true);
     setTxStep(1);
-    
+
     // Simulate transaction steps for better visual UX
     const step2Timer = setTimeout(() => setTxStep(2), 1200);
     const step3Timer = setTimeout(() => setTxStep(3), 2800);
@@ -104,11 +123,11 @@ export default function LoansPage() {
         lenderKey: fundingSource === 'individual' ? selectedLender?.pubKey : undefined,
         poolId: fundingSource === 'pool' ? selectedPool?.id : undefined,
       });
-      
+
       setTxStep(4); // Success step
       clearTimeout(step2Timer); clearTimeout(step3Timer);
       await new Promise(resolve => setTimeout(resolve, 800)); // Show success briefly
-      
+
       setMsg({ text: result.message, type: 'success' });
       setForm({ amount: '', purpose: 'working_capital', durationDays: 14 });
       setSelectedLender(null); setSelectedPool(null);
@@ -140,564 +159,501 @@ export default function LoansPage() {
   // Only block new requests for actively running loans; PENDING/REJECTED should not block
   const activeLoan = loans.find(l => ['APPROVED', 'DISBURSED', 'REPAYING'].includes(l.status));
 
+  const messageBox = msg && (
+    <div className={`alert ${msg.type === 'error' ? 'alert-error' : 'alert-success'}`} role={msg.type === 'error' ? 'alert' : 'status'}>
+      <span style={{ flex: 1 }}>{msg.text}</span>
+      <button
+        type="button"
+        onClick={() => setMsg(null)}
+        aria-label="Dismiss message"
+        style={{ background: 'none', border: 'none', color: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 28, minHeight: 28 }}
+      >
+        <X size={16} />
+      </button>
+    </div>
+  );
+
   if (!isConnected && !loading) {
     return (
       <div style={{ minHeight: '100vh' }}>
         <Navbar />
-        <div className="container page-content" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '80vh' }}>
-          <div className="glass-card animate-scale-in" style={{ padding: '48px 36px', textAlign: 'center', maxWidth: 500, width: '100%' }}>
-            <div style={{ width: 72, height: 72, margin: '0 auto 24px', background: 'var(--c-surface-2)', borderRadius: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--c-border)' }}>
-              <Lock size={32} color="var(--c-text-3)" />
+        <main id="main" className="container page-content">
+          <header className="page-header">
+            <div>
+              <span className="eyebrow">Loans</span>
+              <h1>Borrow</h1>
+              <p>Request a micro-loan backed by your TrustChain score.</p>
             </div>
-            <h2 style={{ fontSize: '1.6rem', marginBottom: 16, color: 'var(--c-text)' }}>Drawdown Restricted</h2>
-            <p style={{ color: 'var(--c-text-2)', fontSize: '0.95rem', lineHeight: 1.6, marginBottom: 32 }}>
-              Liquidity access requires an active session. Please authenticate via a compatible multi-chain wallet to initialize loan procedures.
+          </header>
+          <div className="glass-card" style={{ padding: 32, maxWidth: 520 }}>
+            <h2 style={sectionTitle}>Wallet not connected</h2>
+            <p style={{ color: 'var(--c-text-2)', margin: '12px 0 24px' }}>
+              Connect a Stellar wallet to see your loan limit and request a loan.
             </p>
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <button onClick={() => { const navBtn = document.querySelector('.desktop-nav + div .btn') as HTMLButtonElement; if (navBtn) navBtn.click(); }} className="btn btn-primary">
-                <Link2 size={16} /> Authenticate Wallet
-              </button>
-            </div>
+            <button type="button" onClick={connectWallet} className="btn btn-primary">Connect wallet</button>
           </div>
-        </div>
+        </main>
       </div>
     );
   }
 
+  const statItems = [
+    { label: 'Loans issued', value: stats ? String(stats.totalLoans) : '—' },
+    { label: 'Disbursed', value: stats ? `${parseFloat(stats.totalDisbursed).toFixed(0)} XLM` : '—' },
+    { label: 'Loans repaid', value: stats ? String(stats.totalRepaid) : '—' },
+    { label: 'Repayment rate', value: stats ? `${stats.repaymentRate}%` : '—' },
+  ];
+
+  const sources = [
+    { key: 'defi', label: 'Smart contract', sub: 'Auto-approved' },
+    { key: 'individual', label: 'Individual lender', sub: `${lenders.length} available` },
+    { key: 'pool', label: 'Trust pool', sub: `${pools.length} available` },
+  ];
+
+  const txSteps = [
+    'Preparing the loan request',
+    'Waiting for your wallet signature',
+    'Confirming on Stellar',
+  ];
+
   return (
     <div style={{ minHeight: '100vh' }}>
       <Navbar />
-      <div className="container page-content">
-        <h1 className="section-title">Liquidity Gateway</h1>
-        <p className="section-subtitle">Execute micro-loan drawdowns via smart contracts backed by your TrustChain rating</p>
-
-        {msg && (
-          <div className={`alert ${msg.type === 'error' ? 'alert-error' : ''}`} style={{
-            marginBottom: 24,
-            background: msg.type === 'error' ? 'rgba(255,71,87,0.1)' : 'rgba(0,217,166,0.1)',
-            borderColor: msg.type === 'error' ? 'rgba(255,71,87,0.3)' : 'rgba(0,217,166,0.3)',
-            color: msg.type === 'error' ? '#FF4757' : 'var(--c-secondary)',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%' }}>
-              <ShieldCheck size={18} /> {msg.text}
-              <button onClick={() => setMsg(null)} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}>✕</button>
-            </div>
+      <main id="main" className="container page-content">
+        <header className="page-header">
+          <div>
+            <span className="eyebrow">Loans</span>
+            <h1>Borrow</h1>
+            <p>Borrow against your trust score. Your tier sets how much you can take and for how long.</p>
           </div>
-        )}
-
-        {/* Protocol Stats */}
-        {stats && (
-          <div className="animate-fade-in-up" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, marginBottom: 32 }}>
-            {[
-              { label: 'Active Contracts', value: stats.totalLoans, icon: Activity, color: 'var(--c-primary)' },
-              { label: 'Capital Disbursed', value: `$${parseFloat(stats.totalDisbursed).toFixed(0)}`, icon: Coins, color: 'var(--c-secondary)' },
-              { label: 'Settled Contracts', value: stats.totalRepaid, icon: ShieldCheck, color: 'var(--c-accent)' },
-              { label: 'Recovery Rate', value: `${stats.repaymentRate}%`, icon: Building2, color: 'var(--c-primary)' },
-            ].map((s, idx) => {
-              const StatIcon = s.icon;
-              return (
-                <div key={s.label} className="glass-card" style={{ padding: '24px 20px', textAlign: 'center', animationDelay: `${idx * 80}ms` }}>
-                  <div style={{
-                    width: 48, height: 48, margin: '0 auto 16px', borderRadius: 14,
-                    background: `${s.color}15`, border: `1px solid ${s.color}30`,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center'
-                  }}>
-                    <StatIcon size={24} color={s.color} />
-                  </div>
-                  <div style={{ fontWeight: 800, fontSize: '1.4rem', fontFamily: 'var(--font-heading)', color: 'var(--c-text)' }}>{s.value}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--c-text-3)', marginTop: 4, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase' }}>{s.label}</div>
-                </div>
-              );
-            })}
+          <div>
+            <button type="button" className="btn btn-primary" onClick={() => setTab('request')}>Request a loan</button>
           </div>
-        )}
+        </header>
 
-            {/* Tier Cards */}
-        <div className="animate-scale-in" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 32 }}>
-          {LOAN_TIERS.map(t => {
-            const minAllowed = t.tier === 'Bronze' ? 150 : t.minScore;
-            const eligible = userScore >= minAllowed;
-            return (
-              <div key={t.tier} className="glass-card" style={{
-                padding: 20,
-                borderColor: eligible ? `${t.color}50` : 'var(--c-border)',
-                background: eligible ? `${t.color}08` : 'var(--c-surface)',
-                opacity: eligible ? 1 : 0.6,
-                transform: eligible ? 'scale(1.02)' : 'scale(1)',
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: t.color, fontWeight: 800, marginBottom: 12, fontSize: '0.95rem' }}>
-                  {eligible ? <ShieldCheck size={18} /> : <Lock size={18} />} {t.tier.toUpperCase()}
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--c-text-2)', lineHeight: 1.7 }}>
-                  Max Drawdown: <strong style={{ color: 'var(--c-text)' }}>${t.maxAmount}</strong><br />
-                  Term Length: <strong style={{ color: 'var(--c-text)' }}>{t.duration}</strong><br />
-                  Protocol Fee: {t.fee} TRUST<br />
-                  Threshold: {minAllowed}
-                </div>
+        {/* Network stats */}
+        <section aria-label="Platform totals" style={{ marginBottom: 40 }}>
+          <div className="grid-4">
+            {statItems.map(s => (
+              <div key={s.label} className="glass-card" style={{ padding: '16px 20px' }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--c-text-3)' }}>{s.label}</div>
+                <div className="num" style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--c-text)', marginTop: 4 }}>{s.value}</div>
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Loan tiers */}
+        <section style={{ marginBottom: 40 }}>
+          <div style={sectionHead}>
+            <span className="eyebrow">Limits</span>
+            <h2 style={sectionTitle}>Loan tiers</h2>
+          </div>
+          <div className="glass-card" style={{ overflowX: 'auto' }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Tier</th>
+                  <th>Min score</th>
+                  <th>Max loan</th>
+                  <th>Term</th>
+                  <th>Fee</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {LOAN_TIERS.map(t => {
+                  const minAllowed = t.tier === 'Bronze' ? 150 : t.minScore;
+                  const eligible = userScore >= minAllowed;
+                  return (
+                    <tr key={t.tier}>
+                      <td style={{ fontFamily: 'var(--font-heading)', fontWeight: 600, color: tierColor(t.id) }}>{t.tier}</td>
+                      <td className="num">{minAllowed}</td>
+                      <td className="num">{t.maxAmount} XLM</td>
+                      <td className="num">{t.duration}</td>
+                      <td className="num">{t.fee}</td>
+                      <td><span className={`badge ${eligible ? 'badge-success' : 'badge-muted'}`}>{eligible ? 'Unlocked' : 'Locked'}</span></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
 
         {/* Tabs */}
-        <div style={{ display: 'flex', gap: 12, marginBottom: 24 }}>
+        <div role="group" aria-label="Loan views" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 24 }}>
           {(['request', 'history'] as const).map(t => (
-            <button key={t} onClick={() => setTab(t)} className={`btn ${tab === t ? 'btn-secondary' : 'btn-ghost'}`} style={{ padding: '10px 24px' }}>
-              {t === 'request' ? <><PlusCircle size={16} /> Setup Drawdown</> : <><Activity size={16} /> Protocol History ({loans.length})</>}
+            <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className={`btn ${tab === t ? 'btn-secondary' : 'btn-ghost'}`}>
+              {t === 'request' ? 'New request' : `My loans (${loans.length})`}
             </button>
           ))}
         </div>
 
-        {tab === 'request' ? (
-          <div style={{ maxWidth: 540 }}>
-            {/* Step-by-Step Guide for New Users */}
-            <div className="glass-card animate-fade-in-up" style={{ padding: '20px 24px', marginBottom: 24, border: '1px solid var(--c-primary)', background: 'rgba(106,76,219,0.05)' }}>
-              <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--c-primary)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Activity size={18} /> HOW TO BORROW
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16 }}>
-                <div>
-                  <div style={{ color: 'var(--c-text)', fontWeight: 600, fontSize: '0.85rem', marginBottom: 4 }}>1. Source</div>
-                  <div style={{ color: 'var(--c-text-3)', fontSize: '0.75rem', lineHeight: 1.5 }}>Select DeFi pool or a specific lender.</div>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--c-text)', fontWeight: 600, fontSize: '0.85rem', marginBottom: 4 }}>2. Terms</div>
-                  <div style={{ color: 'var(--c-text-3)', fontSize: '0.75rem', lineHeight: 1.5 }}>Set amount and review the Interest Rate.</div>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--c-text)', fontWeight: 600, fontSize: '0.85rem', marginBottom: 4 }}>3. Contract</div>
-                  <div style={{ color: 'var(--c-text-3)', fontSize: '0.75rem', lineHeight: 1.5 }}>Sign on Stellar to receive funds instantly.</div>
-                </div>
+        {/* Eligibility dialog */}
+        {eligibilityModal && (
+          <div
+            style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
+            onClick={() => setEligibilityModal(false)}
+          >
+            <div
+              className="glass-card"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="eligibility-title"
+              style={{ padding: 32, maxWidth: 440, width: '100%' }}
+              onClick={e => e.stopPropagation()}
+            >
+              <h2 id="eligibility-title" style={sectionTitle}>Score too low</h2>
+              <p style={{ color: 'var(--c-text-2)', margin: '12px 0 8px' }}>
+                Your score is <span className="num" style={{ color: 'var(--c-danger)' }}>{userScore}</span>. You need at least <span className="num" style={{ color: 'var(--c-text)' }}>150</span> to request a loan.
+              </p>
+              <p style={{ color: 'var(--c-text-2)', marginBottom: 24 }}>
+                Join a trust circle and collect peer vouches to raise your score.
+              </p>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <button type="button" onClick={() => router.push('/circles')} className="btn btn-primary">Open trust circles</button>
+                <button type="button" onClick={() => setEligibilityModal(false)} className="btn btn-ghost">Close</button>
               </div>
             </div>
+          </div>
+        )}
 
-            <div className="glass-card animate-fade-in-up" style={{ padding: 32 }}>
-              {/* ── ELIGIBILITY POPUP MODAL ── */}
-              {eligibilityModal && (
-                <div style={{
-                  position: 'fixed', inset: 0, zIndex: 1000,
-                  background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(6px)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
-                }} onClick={() => setEligibilityModal(false)}>
-                  <div style={{
-                    background: '#0E081A', borderRadius: 'var(--radius-lg)',
-                    border: '1px solid rgba(249,115,22,0.4)', padding: 36,
-                    maxWidth: 420, width: '100%', textAlign: 'center',
-                    boxShadow: '0 24px 64px rgba(0,0,0,0.6)',
-                  }} onClick={e => e.stopPropagation()}>
-                    <div style={{ background: 'rgba(249,115,22,0.1)', width: 64, height: 64, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
-                      <Lock size={32} color="#F97316" />
-                    </div>
-                    <h3 style={{ color: 'var(--c-text)', fontSize: '1.3rem', marginBottom: 12 }}>Score Too Low</h3>
-                    <p style={{ color: 'var(--c-text-2)', fontSize: '0.9rem', lineHeight: 1.7, marginBottom: 8 }}>
-                      Your current TBA score is <strong style={{ color: '#F97316' }}>{userScore}</strong>.
-                    </p>
-                    <p style={{ color: 'var(--c-text-2)', fontSize: '0.9rem', lineHeight: 1.7, marginBottom: 24 }}>
-                      You need at least <strong style={{ color: 'var(--c-secondary)' }}>150</strong> to request a loan.
-                      Join Trust Circles and get peer attestations to boost your score!
-                    </p>
-                    <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-                      <button onClick={() => setEligibilityModal(false)} className="btn btn-ghost">Close</button>
-                      <button onClick={() => router.push('/circles')} className="btn btn-primary">
-                        Build Trust Score <ChevronRight size={14} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
+        {tab === 'request' ? (
+          <section style={{ maxWidth: 640 }}>
+            <div style={sectionHead}>
+              <span className="eyebrow">New request</span>
+              <h2 style={sectionTitle}>Request a loan</h2>
+            </div>
 
+            <div className="glass-card" style={{ padding: 28 }}>
               {activeLoan ? (
-                <div style={{ textAlign: 'center', padding: '30px 0' }}>
-                  <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}>
-                    <div style={{ background: 'rgba(255,179,71,0.1)', padding: 16, borderRadius: '50%' }}>
-                      <Activity size={40} color="var(--c-accent)" />
-                    </div>
-                  </div>
-                  <h3 style={{ marginBottom: 12, color: 'var(--c-text)', fontSize: '1.4rem' }}>Active Contract Executing</h3>
-                  <p style={{ color: 'var(--c-text-2)', fontSize: '0.95rem', marginBottom: 24 }}>
-                    Cannot initialize new drawdown. Existing capital deployment must be settled prior to next execution.
+                <div>
+                  <h3 style={{ fontSize: '1rem', marginBottom: 8 }}>You already have an open loan</h3>
+                  <p style={{ color: 'var(--c-text-2)', marginBottom: 20 }}>
+                    Repay your current loan before requesting another one.
                   </p>
-                  <button onClick={() => setTab('history')} className="btn btn-secondary">
-                    View Active Contract
-                  </button>
+                  <button type="button" onClick={() => setTab('history')} className="btn btn-secondary">View my loans</button>
                 </div>
               ) : (
-                <>
-                  {eligibleTier && (
-                    <div style={{ marginBottom: 20, padding: '14px 18px', borderRadius: 'var(--radius-md)', background: 'rgba(0,217,166,0.08)', border: '1px solid rgba(0,217,166,0.25)', fontSize: '0.85rem', color: 'var(--c-secondary)', display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <ShieldCheck size={16} /> Authorized for <strong>{eligibleTier.tier} Tier</strong> drawdown (Max ${eligibleTier.maxAmount})
-                    </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+                  {eligibleTier ? (
+                    <p style={{ color: 'var(--c-text-2)' }}>
+                      Your tier is <strong style={{ color: tierColor(eligibleTier.id), fontFamily: 'var(--font-heading)' }}>{eligibleTier.tier}</strong>. You can borrow up to <span className="num" style={{ color: 'var(--c-text)' }}>{eligibleTier.maxAmount} XLM</span>.
+                    </p>
+                  ) : (
+                    <p style={{ color: 'var(--c-text-2)' }}>
+                      Your score does not unlock a loan yet. <span className="num">450</span> is the minimum for a funding source.
+                    </p>
                   )}
 
-                  {/* ── GASLESS / FEE SPONSORSHIP TOGGLE ── */}
-                  <div style={{
-                    marginBottom: 24, padding: '14px 18px', borderRadius: 'var(--radius-md)',
-                    background: gaslessMode ? 'rgba(163,140,237,0.1)' : 'var(--c-surface)',
-                    border: `1px solid ${gaslessMode ? 'rgba(163,140,237,0.5)' : 'var(--c-border)'}`,
-                    transition: 'all 0.3s',
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <div style={{ padding: 6, background: gaslessMode ? 'rgba(163,140,237,0.2)' : 'var(--c-surface-2)', borderRadius: 8 }}>
-                          <Sparkles size={16} color={gaslessMode ? 'var(--c-primary)' : 'var(--c-text-3)'} />
-                        </div>
-                        <div>
-                          <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--c-text)' }}>Gasless Transaction (Sponsored)</div>
-                          <div style={{ fontSize: '0.72rem', color: 'var(--c-text-3)', marginTop: 2 }}>TrustChain protocol pays your Stellar network fee — you pay zero gas.</div>
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => setGaslessMode(!gaslessMode)}
-                        style={{
-                          width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer',
-                          background: gaslessMode ? 'var(--c-primary)' : 'var(--c-surface-2)',
-                          position: 'relative', transition: 'all 0.3s', flexShrink: 0,
-                        }}
-                      >
-                        <span style={{
-                          position: 'absolute', top: 2, width: 20, height: 20, borderRadius: '50%',
-                          background: 'white', transition: 'all 0.3s',
-                          left: gaslessMode ? 22 : 2,
-                          boxShadow: '0 1px 4px rgba(0,0,0,0.3)',
-                        }} />
-                      </button>
-                    </div>
-                    {gaslessMode && (
-                      <div style={{ marginTop: 10, padding: '10px 14px', borderRadius: 8, background: 'rgba(163,140,237,0.15)', border: '1px solid rgba(163,140,237,0.3)', fontSize: '0.75rem', color: 'var(--c-text-2)', display: 'flex', alignItems: 'flex-start', gap: 8, lineHeight: 1.5 }}>
-                        <div style={{ marginTop: 2 }}><CheckCircle2 size={14} color="var(--c-primary)" /></div>
-                        <div>
-                          <strong style={{ color: 'var(--c-text)' }}>Fee Bump active:</strong> Your transaction will be wrapped in a Stellar FeeBumpTransaction. The protocol treasury covers the network fee on your behalf.
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* ── FUNDING SOURCE SELECTOR (always visible) ── */}
-                  <div style={{ marginBottom: 24 }}>
-                    <div style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', color: 'var(--c-text-3)', marginBottom: 12 }}>SELECT FUNDING SOURCE</div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-                      {[
-                        { key: 'defi', label: 'DeFi Protocol', sub: 'Auto-approved by Smart Contract', icon: Zap, color: 'var(--c-secondary)' },
-                        { key: 'individual', label: 'Individual Lender', sub: `${lenders.length} lender${lenders.length !== 1 ? 's' : ''} available`, icon: Wallet2, color: 'var(--c-primary)' },
-                        { key: 'pool', label: 'Trust Pool', sub: `${pools.length} pool${pools.length !== 1 ? 's' : ''} available`, icon: Users, color: 'var(--c-accent)' },
-                      ].map(src => {
-                        const Icon = src.icon;
-                        const active = fundingSource === src.key;
+                  {/* Funding source */}
+                  <div role="group" aria-labelledby="source-label">
+                    <div id="source-label" style={fieldLabel}>Funding source</div>
+                    <div className="grid-3" style={{ gap: 8 }}>
+                      {sources.map(src => {
+                        const active = fundingSource === src.key && !!eligibleTier;
                         return (
-                          <button key={src.key}
+                          <button
+                            key={src.key}
+                            type="button"
+                            aria-pressed={active}
+                            className={`btn ${active ? 'btn-secondary' : 'btn-ghost'}`}
                             onClick={() => {
                               if (!eligibleTier) { setEligibilityModal(true); return; }
                               setFundingSource(src.key as any); setSelectedLender(null); setSelectedPool(null);
                             }}
-                            style={{
-                              padding: '14px 12px', borderRadius: 'var(--radius-md)', cursor: 'pointer',
-                              background: active && eligibleTier ? `${src.color}15` : 'var(--c-surface)',
-                              border: `2px solid ${active && eligibleTier ? src.color : 'var(--c-border)'}`,
-                              textAlign: 'center', transition: 'all 0.2s',
-                              opacity: !eligibleTier ? 0.7 : 1,
-                            }}>
-                            <Icon size={20} color={!eligibleTier ? 'var(--c-text-3)' : src.color} style={{ display: 'block', margin: '0 auto 8px' }} />
-                            <div style={{ fontWeight: 700, fontSize: '0.78rem', color: 'var(--c-text)', marginBottom: 4 }}>{src.label}</div>
-                            <div style={{ fontSize: '0.68rem', color: 'var(--c-text-3)', lineHeight: 1.4, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                              {!eligibleTier ? <><Lock size={12} color="var(--c-text-3)" /> Score 450+ required</> : src.sub}
-                            </div>
+                            style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4, whiteSpace: 'normal', textAlign: 'left' }}
+                          >
+                            <span>{src.label}</span>
+                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', fontWeight: 400, letterSpacing: 0, textTransform: 'none', color: 'var(--c-text-3)' }}>
+                              {!eligibleTier ? 'Score 450+ required' : src.sub}
+                            </span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
-                  <div style={{
-                    marginBottom: 24,
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid rgba(239,68,68,0.35)',
-                    background: 'rgba(239,68,68,0.06)',
-                    overflow: 'hidden',
-                  }}>
-                    <div style={{
-                      display: 'flex', alignItems: 'center', gap: 10,
-                      padding: '10px 16px',
-                      background: 'rgba(239,68,68,0.12)',
-                      borderBottom: '1px solid rgba(239,68,68,0.2)',
-                      color: '#EF4444', fontWeight: 700, fontSize: '0.8rem', letterSpacing: '0.06em',
-                    }}>
-                      <AlertTriangle size={15} /> DEFAULT PENALTY NOTICE — READ BEFORE PROCEEDING
-                    </div>
-                    <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      {[
-                        {
-                          icon: Flame,
-                          title: 'TRUST Token Seizure',
-                          desc: 'If you default, your entire TRUST token balance will be immediately burned by the protocol. You lose all earned reputation capital.',
-                        },
-                        {
-                          icon: Zap,
-                          title: 'Social Slashing',
-                          desc: 'Every peer who vouched for you loses 100 TRUST tokens and takes a –40 point BehaviorScore penalty. Your default damages your entire circle.',
-                        },
-                        {
-                          icon: TrendingDown,
-                          title: 'Score Collapse',
-                          desc: 'Your own BehaviorScore drops by 150 points immediately, likely collapsing your credit tier and locking you out of future loans.',
-                        },
-                      ].map((item, idx) => {
-                        const Icon = item.icon;
-                        return (
-                          <div key={item.title} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                            <div style={{ padding: 6, background: 'rgba(239,68,68,0.15)', borderRadius: 'var(--radius-md)', flexShrink: 0 }}>
-                              <Icon size={16} color="#EF4444" />
-                            </div>
-                            <div>
-                              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#EF4444', marginBottom: 2 }}>{item.title}</div>
-                              <div style={{ fontSize: '0.75rem', color: 'var(--c-text-2)', lineHeight: 1.55 }}>{item.desc}</div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
 
-
-
-                  {/* Individual Lender Picker */}
+                  {/* Individual lender picker */}
                   {fundingSource === 'individual' && (
-                    <div style={{ marginBottom: 20 }}>
-                      <div style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', color: 'var(--c-text-3)', marginBottom: 10 }}>AVAILABLE LENDERS</div>
+                    <div>
+                      <div style={fieldLabel}>Available lenders</div>
                       {lenders.length === 0 ? (
-                        <div style={{ padding: 20, textAlign: 'center', color: 'var(--c-text-3)', fontSize: '0.82rem', border: '1px dashed var(--c-border)', borderRadius: 'var(--radius-md)' }}>
-                          No registered lenders yet. Check back later.
-                        </div>
+                        <div className="alert alert-warning">No registered lenders yet. Check back later.</div>
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                          {lenders.map(l => (
-                            <div key={l.pubKey}
-                              onClick={() => setSelectedLender(selectedLender?.pubKey === l.pubKey ? null : l)}
-                              style={{
-                                padding: '12px 16px', borderRadius: 'var(--radius-md)', cursor: 'pointer',
-                                background: selectedLender?.pubKey === l.pubKey ? 'rgba(130,107,218,0.12)' : 'var(--c-surface)',
-                                border: `1px solid ${selectedLender?.pubKey === l.pubKey ? 'var(--c-primary)' : 'var(--c-border)'}`,
-                                display: 'flex', alignItems: 'center', justifyContent: 'space-between', transition: 'all 0.2s',
-                              }}>
-                              <div>
-                                <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 2 }}>{l.displayName}</div>
-                                <div style={{ fontSize: '0.72rem', color: 'var(--c-text-3)' }}>
-                                  Score: {l.score} · Min required: {l.minBorrowerScore} · Cap: {l.maxExposure} XLM
-                                </div>
-                              </div>
-                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                                {l.manualReview
-                                  ? <span style={{ fontSize: '0.65rem', padding: '2px 8px', borderRadius: 99, background: 'rgba(255,179,71,0.15)', color: 'var(--c-accent)', border: '1px solid rgba(255,179,71,0.3)' }}><Clock size={8} style={{ display: 'inline' }} /> Manual Review</span>
-                                  : <span style={{ fontSize: '0.65rem', padding: '2px 8px', borderRadius: 99, background: 'rgba(0,200,120,0.15)', color: '#00C878', border: '1px solid rgba(0,200,120,0.3)' }}><Zap size={8} style={{ display: 'inline' }} /> Auto Approve</span>
-                                }
-                                {selectedLender?.pubKey === l.pubKey && <CheckCircle2 size={16} color="var(--c-primary)" />}
-                              </div>
-                            </div>
-                          ))}
+                          {lenders.map(l => {
+                            const selected = selectedLender?.pubKey === l.pubKey;
+                            return (
+                              <button
+                                key={l.pubKey}
+                                type="button"
+                                aria-pressed={selected}
+                                className={`btn ${selected ? 'btn-secondary' : 'btn-ghost'}`}
+                                onClick={() => setSelectedLender(selected ? null : l)}
+                                style={{ justifyContent: 'space-between', gap: 16, textAlign: 'left', whiteSpace: 'normal', textTransform: 'none', letterSpacing: 0, flexWrap: 'wrap' }}
+                              >
+                                <span>
+                                  <span style={{ display: 'block', fontWeight: 600 }}>{l.displayName}</span>
+                                  <span style={{ ...specLine, display: 'block' }}>
+                                    Score: {l.score} · Min required: {l.minBorrowerScore} · Cap: {l.maxExposure} XLM
+                                  </span>
+                                </span>
+                                <span className={`badge ${l.manualReview ? 'badge-warning' : 'badge-success'}`}>
+                                  {l.manualReview ? 'Manual review' : 'Auto approve'}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
                   )}
 
-                  {/* Trust Pool Picker */}
+                  {/* Trust pool picker */}
                   {fundingSource === 'pool' && (
-                    <div style={{ marginBottom: 20 }}>
-                      <div style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', color: 'var(--c-text-3)', marginBottom: 10 }}>AVAILABLE TRUST POOLS</div>
+                    <div>
+                      <div style={fieldLabel}>Available trust pools</div>
                       {pools.length === 0 ? (
-                        <div style={{ padding: 20, textAlign: 'center', color: 'var(--c-text-3)', fontSize: '0.82rem', border: '1px dashed var(--c-border)', borderRadius: 'var(--radius-md)' }}>
-                          No active MoneyPools yet. Circle owners with Platinum tier can enable this.
-                        </div>
+                        <div className="alert alert-warning">No active pools yet. Circle owners at Platinum tier can open one.</div>
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                          {pools.map(p => (
-                            <div key={p.id}
-                              onClick={() => setSelectedPool(selectedPool?.id === p.id ? null : p)}
-                              style={{
-                                padding: '12px 16px', borderRadius: 'var(--radius-md)', cursor: 'pointer',
-                                background: selectedPool?.id === p.id ? 'rgba(200,224,35,0.08)' : 'var(--c-surface)',
-                                border: `1px solid ${selectedPool?.id === p.id ? 'var(--c-secondary)' : 'var(--c-border)'}`,
-                                display: 'flex', alignItems: 'center', justifyContent: 'space-between', transition: 'all 0.2s',
-                              }}>
-                              <div>
-                                <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 2 }}>{p.name}</div>
-                                <div style={{ fontSize: '0.72rem', color: 'var(--c-text-3)' }}>
-                                  {p.openToOutside ? 'Open to all' : 'Members only'} · Min score: {p.minBorrowerScore} · Max loan: ${p.maxLoanPerBorrower}
-                                </div>
-                              </div>
-                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                                <span style={{ fontSize: '0.65rem', padding: '2px 8px', borderRadius: 99, background: 'rgba(130,107,218,0.12)', color: 'var(--c-primary)', border: '1px solid rgba(130,107,218,0.25)' }}>
-                                  Owner: {p.ownerTier?.toUpperCase()}
+                          {pools.map(p => {
+                            const selected = selectedPool?.id === p.id;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                aria-pressed={selected}
+                                className={`btn ${selected ? 'btn-secondary' : 'btn-ghost'}`}
+                                onClick={() => setSelectedPool(selected ? null : p)}
+                                style={{ justifyContent: 'space-between', gap: 16, textAlign: 'left', whiteSpace: 'normal', textTransform: 'none', letterSpacing: 0, flexWrap: 'wrap' }}
+                              >
+                                <span>
+                                  <span style={{ display: 'block', fontWeight: 600 }}>{p.name}</span>
+                                  <span style={{ ...specLine, display: 'block' }}>
+                                    {p.openToOutside ? 'Open to all' : 'Members only'} · Min score: {p.minBorrowerScore} · Max loan: ${p.maxLoanPerBorrower}
+                                  </span>
                                 </span>
-                                {p.manualApproval
-                                  ? <span style={{ fontSize: '0.65rem', padding: '2px 8px', borderRadius: 99, background: 'rgba(130,107,218,0.15)', color: 'var(--c-primary)', border: '1px solid rgba(130,107,218,0.3)', display: 'flex', alignItems: 'center', gap: 4 }}><Gem size={8} /> Platinum Review</span>
-                                  : <span style={{ fontSize: '0.65rem', padding: '2px 8px', borderRadius: 99, background: 'rgba(0,200,120,0.15)', color: '#00C878', border: '1px solid rgba(0,200,120,0.3)' }}>Auto Approve</span>
-                                }
-                                {selectedPool?.id === p.id && <CheckCircle2 size={16} color="var(--c-secondary)" />}
-                              </div>
-                            </div>
-                          ))}
+                                <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                  <span className="badge badge-muted">Owner: {p.ownerTier?.toUpperCase()}</span>
+                                  <span className={`badge ${p.manualApproval ? 'badge-warning' : 'badge-success'}`}>
+                                    {p.manualApproval ? 'Platinum review' : 'Auto approve'}
+                                  </span>
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
                   )}
 
                   {eligibleTier && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                    <>
                       <div>
-                        <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--c-text-2)', display: 'block', marginBottom: 8 }}>Capital Request (XLM Equiv) *</label>
+                        <label htmlFor="loan-amount" style={fieldLabel}>Amount (XLM)</label>
                         <input
-                          type="number" className="input"
+                          id="loan-amount"
+                          type="number" className="input num"
                           placeholder={`1 – ${eligibleTier.maxAmount}`}
                           value={form.amount}
                           onChange={e => setForm({ ...form, amount: e.target.value })}
                           min="1" max={eligibleTier.maxAmount}
-                          style={{ padding: '14px 16px', fontSize: '1.1rem' }}
                         />
                       </div>
                       <div>
-                        <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--c-text-2)', display: 'block', marginBottom: 8 }}>Utilization Vector *</label>
-                        <div style={{ position: 'relative' }}>
-                          <select className="input" value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} style={{ padding: '14px 16px', appearance: 'none' }}>
-                            {PURPOSES.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
-                          </select>
-                          <div style={{ position: 'absolute', right: 16, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: 'var(--c-text-3)' }}>
-                            <ChevronRight size={16} style={{ transform: 'rotate(90deg)' }} />
-                          </div>
-                        </div>
+                        <label htmlFor="loan-purpose" style={fieldLabel}>What is the loan for?</label>
+                        <select id="loan-purpose" className="input" value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })}>
+                          {PURPOSES.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+                        </select>
                       </div>
                       <div>
-                        <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--c-text-2)', display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-                          <span>Maturity Term</span>
-                          <strong style={{ color: 'var(--c-primary)' }}>{form.durationDays} days</strong>
+                        <label htmlFor="loan-term" style={{ ...fieldLabel, display: 'flex', justifyContent: 'space-between' }}>
+                          <span>Repayment term</span>
+                          <span className="num" style={{ color: 'var(--c-primary)' }}>{form.durationDays} days</span>
                         </label>
                         <input
+                          id="loan-term"
                           type="range" min="7" max={eligibleTier.duration.split(' ')[0]}
                           value={form.durationDays}
                           onChange={e => setForm({ ...form, durationDays: parseInt(e.target.value) })}
-                          style={{ width: '100%', accentColor: 'var(--c-primary)' }}
+                          style={{ width: '100%', accentColor: 'var(--c-primary)', minHeight: 44 }}
                         />
                       </div>
+
+                      {/* Fee sponsorship */}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, borderTop: '1px solid var(--c-border)', paddingTop: 20 }}>
+                        <div id="gasless-label">
+                          <div style={{ fontWeight: 500, color: 'var(--c-text)' }}>Let TrustChain pay the network fee</div>
+                          <div style={{ fontSize: '0.8rem', color: 'var(--c-text-3)', marginTop: 2 }}>
+                            Your transaction is wrapped in a Stellar fee-bump transaction and the protocol treasury covers the fee.
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={gaslessMode}
+                          aria-labelledby="gasless-label"
+                          onClick={() => setGaslessMode(!gaslessMode)}
+                          style={{
+                            flexShrink: 0, minWidth: 64, minHeight: 44, padding: '0 12px',
+                            border: `1px solid ${gaslessMode ? 'var(--c-primary)' : 'var(--c-border-hover)'}`,
+                            background: gaslessMode ? 'var(--c-primary)' : 'transparent',
+                            color: gaslessMode ? 'var(--c-btn-text)' : 'var(--c-text-2)',
+                            fontFamily: 'var(--font-mono)', fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.1em',
+                          }}
+                        >
+                          {gaslessMode ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+
                       {form.amount && (
-                        <div style={{ padding: 18, borderRadius: 'var(--radius-md)', background: 'var(--c-surface-2)', border: '1px solid var(--c-border)', fontSize: '0.85rem' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                            <span style={{ color: 'var(--c-text-3)' }}>Principal Sum</span>
-                            <span style={{ fontWeight: 600, color: 'var(--c-text)' }}>${form.amount}</span>
-                          </div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                            <span style={{ color: 'var(--c-text-3)' }}>Rate of Interest / Fee ({eligibleTier.fee})</span>
-                            <span style={{ color: 'var(--c-secondary)', fontWeight: 600 }}>{(parseFloat(form.amount || '0') * parseFloat(eligibleTier.fee) / 100).toFixed(2)} TRUST</span>
-                          </div>
-                          <div style={{ height: 1, background: 'var(--c-border)', margin: '10px 0' }} />
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-                            <span style={{ color: 'var(--c-text-2)' }}>Settlement Deadline</span>
-                            <span style={{ color: 'var(--c-text)' }}>{new Date(Date.now() + form.durationDays * 86400000).toLocaleDateString()}</span>
-                          </div>
-                        </div>
+                        <dl style={{ border: '1px solid var(--c-border)', background: 'var(--c-bg-alt)', padding: '4px 16px' }}>
+                          {[
+                            { k: 'Principal', v: `${form.amount} XLM` },
+                            { k: `Fee (${eligibleTier.fee})`, v: `${(parseFloat(form.amount || '0') * parseFloat(eligibleTier.fee) / 100).toFixed(2)} TRUST` },
+                            { k: 'Repay by', v: new Date(Date.now() + form.durationDays * 86400000).toLocaleDateString() },
+                          ].map((row, i) => (
+                            <div key={row.k} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: i ? '1px solid var(--c-border)' : 'none' }}>
+                              <dt style={{ color: 'var(--c-text-3)', fontSize: '0.85rem' }}>{row.k}</dt>
+                              <dd className="num" style={{ color: 'var(--c-text)', fontSize: '0.9rem' }}>{row.v}</dd>
+                            </div>
+                          ))}
+                        </dl>
                       )}
 
-                      {/* Visual Transaction Status Indicator */}
+                      {/* Default penalties */}
+                      <div className="alert alert-error" style={{ flexDirection: 'column' }}>
+                        <strong style={{ fontFamily: 'var(--font-heading)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>What happens if you default</strong>
+                        <ul style={{ listStyle: 'none', width: '100%' }}>
+                          {PENALTIES.map((p, i) => (
+                            <li key={p.title} style={{ padding: '8px 0', borderTop: i ? '1px solid var(--c-border)' : 'none', color: 'var(--c-text-2)' }}>
+                              <span style={{ color: '#FF7A86', fontWeight: 600 }}>{p.title}. </span>{p.desc}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      {/* Transaction progress */}
                       {submitting && (
-                        <div className="animate-fade-in" style={{ padding: 16, borderRadius: 'var(--radius-md)', background: 'rgba(106,76,219,0.1)', border: '1px solid rgba(106,76,219,0.3)', marginBottom: 8 }}>
-                          <div style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.05em', color: 'var(--c-primary)', marginBottom: 12 }}>TRANSACTION STATUS</div>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: txStep >= 1 ? 'var(--c-text)' : 'var(--c-text-3)', fontSize: '0.85rem', transition: 'all 0.3s' }}>
-                              {txStep > 1 ? <CheckCircle2 size={16} color="var(--c-secondary)" /> : <Activity size={16} className={txStep === 1 ? 'animate-spin' : ''} color={txStep === 1 ? 'var(--c-primary)' : 'currentColor'} />} 
-                              1. Compiling Smart Contract parameters
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: txStep >= 2 ? 'var(--c-text)' : 'var(--c-text-3)', fontSize: '0.85rem', transition: 'all 0.3s' }}>
-                              {txStep > 2 ? <CheckCircle2 size={16} color="var(--c-secondary)" /> : <Lock size={16} color={txStep === 2 ? 'var(--c-primary)' : 'currentColor'} />} 
-                              2. Requesting cryptographic wallet signature
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: txStep >= 3 ? 'var(--c-text)' : 'var(--c-text-3)', fontSize: '0.85rem', transition: 'all 0.3s' }}>
-                              {txStep > 3 ? <CheckCircle2 size={16} color="var(--c-secondary)" /> : <Zap size={16} color={txStep === 3 ? 'var(--c-primary)' : 'currentColor'} />} 
-                              3. Confirming transaction on Stellar Network
-                            </div>
-                          </div>
-                        </div>
+                        <ol aria-live="polite" style={{ listStyle: 'none', border: '1px solid var(--c-border)', padding: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          {txSteps.map((label, i) => {
+                            const n = i + 1;
+                            const done = txStep > n;
+                            const current = txStep === n;
+                            return (
+                              <li key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: '0.85rem', color: done || current ? 'var(--c-text)' : 'var(--c-text-3)' }}>
+                                <span>{label}</span>
+                                <span className={`badge ${done ? 'badge-success' : current ? 'badge-live' : 'badge-muted'}`}>
+                                  {done ? 'Done' : current ? 'In progress' : 'Waiting'}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ol>
                       )}
 
-                      <button onClick={requestLoan} disabled={submitting || !form.amount} className="btn btn-primary" style={{ padding: '14px', fontSize: '1rem' }}>
-                        {submitting ? 'Executing Contract...' : 'Initialize Drawdown'}
-                      </button>
-                      <p style={{ fontSize: '0.75rem', color: 'var(--c-text-3)', textAlign: 'center' }}>
-                        Smart contracts deploy to Stellar Testnet automatically.
-                      </p>
-                    </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <button type="button" onClick={requestLoan} disabled={submitting || !form.amount} className="btn btn-primary">
+                          {submitting ? 'Submitting…' : 'Submit loan request'}
+                        </button>
+                        <p style={{ fontSize: '0.78rem', color: 'var(--c-text-3)' }}>
+                          Loans run on Stellar testnet. You will be asked to sign in your wallet.
+                        </p>
+                        {messageBox}
+                      </div>
+                    </>
                   )}
-                </>
+                  {!eligibleTier && messageBox}
+                </div>
               )}
             </div>
-          </div>
+          </section>
         ) : (
-          <div className="animate-fade-in-up" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {loans.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: 80, border: '1px dashed var(--c-border)', borderRadius: 'var(--radius-lg)' }}>
-                <Activity size={32} color="var(--c-text-3)" style={{ margin: '0 auto 16px' }} />
-                <div style={{ color: 'var(--c-text-2)' }}>No operational contracts detected.</div>
+          <section>
+            <div style={sectionHead}>
+              <span className="eyebrow">History</span>
+              <h2 style={sectionTitle}>My loans</h2>
+            </div>
+            {messageBox && <div style={{ marginBottom: 16 }}>{messageBox}</div>}
+
+            {loading && loans.length === 0 ? (
+              <p className="loader-line">Loading your loans</p>
+            ) : loans.length === 0 ? (
+              <div className="glass-card" style={{ padding: 28 }}>
+                <p style={{ color: 'var(--c-text-2)', marginBottom: 16 }}>You have no loans yet.</p>
+                <button type="button" onClick={() => setTab('request')} className="btn btn-primary">Request a loan</button>
               </div>
-            ) : loans.map(loan => (
-              <div key={loan._id} className="glass-card" style={{ padding: 28, borderColor: loan.status === 'REPAYING' || loan.status === 'APPROVED' ? 'var(--c-primary)' : 'var(--c-border)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                      <span style={{ fontSize: '1.8rem', fontWeight: 900, fontFamily: 'var(--font-heading)', color: 'var(--c-text)' }}>${loan.amount}</span>
-                      <span style={{ fontSize: '0.85rem', color: 'var(--c-text-3)', fontWeight: 600 }}>{loan.currency}</span>
-                    </div>
-                    <div style={{ fontSize: '0.85rem', color: 'var(--c-text-2)', textTransform: 'capitalize', marginTop: 4 }}>
-                      {loan.purpose.replace(/_/g, ' ')} vector · Settlement {new Date(loan.dueDate).toLocaleDateString()}
-                    </div>
-                  </div>
-                  <span className={`badge ${loan.status === 'REPAID' ? 'badge-success' : loan.status === 'DEFAULTED' ? 'badge-danger' : 'badge-primary'}`} style={{ padding: '8px 16px', fontSize: '0.8rem' }}>
-                    {loan.status}
-                  </span>
-                </div>
-                <div style={{ margin: '24px 0' }}>
-                  {(() => {
-                    const totalOwed = loan.amount + (loan.amount * (loan.feePercent || 0) / 100);
-                    const progress = Math.min(100, Math.round((loan.repaidAmount / totalOwed) * 100));
-                    return (
-                      <>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: '0.82rem', color: 'var(--c-text-2)', fontWeight: 500 }}>
-                          <span>Recovery Progress</span>
-                          <span>${loan.repaidAmount} / ${totalOwed.toFixed(2)} ({progress}%)</span>
-                        </div>
-                        <div className="progress-bar" style={{ height: 6, background: 'var(--c-surface-2)' }}>
-                          <div className="progress-fill" style={{ width: `${progress}%`, background: loan.status === 'REPAID' ? 'var(--c-secondary)' : 'var(--c-primary)' }} />
-                        </div>
-                      </>
-                    );
-                  })()}
-                </div>
-                {['APPROVED', 'DISBURSED', 'REPAYING'].includes(loan.status) && (
-                  repayingId === loan._id ? (
-                    <div style={{ display: 'flex', gap: 12, background: 'var(--c-surface-2)', padding: 16, borderRadius: 'var(--radius-md)', border: '1px solid var(--c-border)' }}>
-                      {(() => {
-                        const totalOwed = loan.amount + (loan.amount * (loan.feePercent || 0) / 100);
-                        const remaining = Math.max(0, totalOwed - loan.repaidAmount);
-                        return (
-                          <input
-                            type="number" className="input"
-                            placeholder={`Maximum: $${remaining.toFixed(2)}`}
-                            value={repayAmount} onChange={e => setRepayAmount(e.target.value)}
-                            style={{ flex: 1, backgroundColor: 'var(--c-surface)' }}
-                            max={remaining}
-                          />
-                        );
-                      })()}
-                      <button onClick={() => repayLoan(loan._id)} className="btn btn-primary" style={{ padding: '0 24px' }}>Execute</button>
-                      <button onClick={() => { setRepayingId(null); setRepayAmount(''); }} className="btn btn-ghost">Abort</button>
-                    </div>
-                  ) : (
-                    <div style={{ paddingTop: 16, borderTop: '1px solid var(--c-border)' }}>
-                      <button onClick={() => setRepayingId(loan._id)} className="btn btn-secondary" style={{ padding: '10px 20px' }}>
-                        <Coins size={16} /> Submit Payment
-                      </button>
-                    </div>
-                  )
-                )}
+            ) : (
+              <div className="glass-card" style={{ overflowX: 'auto' }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Amount</th>
+                      <th>Purpose</th>
+                      <th>Due</th>
+                      <th>Repaid</th>
+                      <th>Status</th>
+                      <th><span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loans.map(loan => {
+                      const totalOwed = loan.amount + (loan.amount * (loan.feePercent || 0) / 100);
+                      const progress = Math.min(100, Math.round((loan.repaidAmount / totalOwed) * 100));
+                      const remaining = Math.max(0, totalOwed - loan.repaidAmount);
+                      const open = ['APPROVED', 'DISBURSED', 'REPAYING'].includes(loan.status);
+                      return (
+                        <Fragment key={loan._id}>
+                          <tr>
+                            <td className="num" style={{ color: 'var(--c-text)', whiteSpace: 'nowrap' }}>{loan.amount} {loan.currency}</td>
+                            <td style={{ textTransform: 'capitalize' }}>{loan.purpose.replace(/_/g, ' ')}</td>
+                            <td className="num" style={{ whiteSpace: 'nowrap' }}>{new Date(loan.dueDate).toLocaleDateString()}</td>
+                            <td style={{ minWidth: 160 }}>
+                              <div className="num" style={{ fontSize: '0.8rem', marginBottom: 6 }}>
+                                {loan.repaidAmount} / {totalOwed.toFixed(2)} ({progress}%)
+                              </div>
+                              <div className="progress-bar">
+                                <div className="progress-fill" style={{ width: `${progress}%`, background: loan.status === 'REPAID' ? 'var(--c-success)' : 'var(--c-primary)' }} />
+                              </div>
+                            </td>
+                            <td><span className={`badge ${statusBadge(loan.status)}`}>{loan.status}</span></td>
+                            <td style={{ textAlign: 'right' }}>
+                              {open && repayingId !== loan._id && (
+                                <button type="button" onClick={() => setRepayingId(loan._id)} className="btn btn-secondary">Repay</button>
+                              )}
+                            </td>
+                          </tr>
+                          {open && repayingId === loan._id && (
+                            <tr>
+                              <td colSpan={6} style={{ background: 'var(--c-bg-alt)' }}>
+                                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                                  <input
+                                    type="number" className="input num"
+                                    aria-label={`Repayment amount, up to ${remaining.toFixed(2)}`}
+                                    placeholder={`Up to ${remaining.toFixed(2)}`}
+                                    value={repayAmount} onChange={e => setRepayAmount(e.target.value)}
+                                    style={{ flex: '1 1 200px', maxWidth: 280 }}
+                                    max={remaining}
+                                  />
+                                  <button type="button" onClick={() => repayLoan(loan._id)} className="btn btn-primary">Confirm repayment</button>
+                                  <button type="button" onClick={() => { setRepayingId(null); setRepayAmount(''); }} className="btn btn-ghost">Cancel</button>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            ))}
-          </div>
+            )}
+          </section>
         )}
-      </div>
+      </main>
     </div>
   );
 }
